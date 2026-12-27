@@ -63,7 +63,7 @@ done
 
 packages=(
     git ca-certificates bash-completion vim vim-pathogen vim-airline vim-syntastic
-    pyflakes3 pycodestyle tmux mc gdb minicom jq less ncurses-bin ncurses-term openssh-client
+    pyflakes3 pycodestyle tmux mc gdb minicom jq less ncurses-bin ncurses-term openssh-client sshfs
 )
 
 if "$install_packages"; then

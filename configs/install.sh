@@ -17,9 +17,9 @@ die() {
 install_packages() {
     if command -v apt-get >/dev/null 2>&1; then
         command -v sudo >/dev/null 2>&1 || die "sudo est requis pour installer les paquets"
-        log "Installation des paquets vim, vim-pathogen, vim-syntastic, mc et tmux"
+        log "Installation des paquets vim, vim-pathogen, vim-syntastic, mc, tmux et sshfs"
         sudo apt-get update
-        sudo apt-get install -y vim vim-pathogen vim-syntastic mc tmux
+        sudo apt-get install -y vim vim-pathogen vim-syntastic mc tmux sshfs
     else
         die "gestionnaire de paquets non supporté: apt-get est requis"
     fi
