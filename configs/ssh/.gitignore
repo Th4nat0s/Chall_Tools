@@ -1,0 +1,4 @@
+*
+!.gitignore
+!authorized_key.pub.enc
+!README.md

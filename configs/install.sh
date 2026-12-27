@@ -10,18 +10,18 @@ log() {
 }
 
 die() {
-    printf '[configs] erreur: %s\n' "$*" >&2
+    printf '[configs] error: %s\n' "$*" >&2
     exit 1
 }
 
 install_packages() {
     if command -v apt-get >/dev/null 2>&1; then
-        command -v sudo >/dev/null 2>&1 || die "sudo est requis pour installer les paquets"
-        log "Installation des paquets vim, vim-pathogen, vim-syntastic, mc, tmux et sshfs"
+        command -v sudo >/dev/null 2>&1 || die "sudo is required to install packages"
+        log "Installing vim, vim-pathogen, vim-syntastic, mc, tmux, sshfs, openssl and openssh-client"
         sudo apt-get update
-        sudo apt-get install -y vim vim-pathogen vim-syntastic mc tmux sshfs
+        sudo apt-get install -y vim vim-pathogen vim-syntastic mc tmux sshfs openssl openssh-client
     else
-        die "gestionnaire de paquets non supporté: apt-get est requis"
+        die "unsupported package manager: apt-get is required"
     fi
 }
 
@@ -35,19 +35,20 @@ install_config() {
 
     if [[ -e "$destination" || -L "$destination" ]]; then
         if cmp -s -- "$source" "$destination" 2>/dev/null; then
-            log "Déjà à jour: $destination"
+            log "Already up to date: $destination"
             return
         fi
         mkdir -p -- "$BACKUP_DIR"
         cp -a -- "$destination" "$BACKUP_DIR/"
-        log "Sauvegarde: $destination -> $BACKUP_DIR/"
+        log "Backup: $destination -> $BACKUP_DIR/"
     fi
 
     install -m 0644 -- "$source" "$destination"
-    log "Installé: $destination"
+    log "Installed: $destination"
 }
 
 install_packages
+bash "$SCRIPT_DIR/install-ssh-pubkey.sh"
 
 install_config "$SCRIPT_DIR/bashrc"      "$HOME/.bashrc"
 install_config "$SCRIPT_DIR/gdbinit"     "$HOME/.gdbinit"
@@ -63,4 +64,4 @@ chmod 0700 "$HOME/.config/mc"
 chmod 0700 "$HOME/.vim" 2>/dev/null || true
 chmod 0700 "$HOME/.config/configs-backup" 2>/dev/null || true
 
-log "Installation terminée. Rechargez Bash avec: source ~/.bashrc"
+log "Installation complete. Reload Bash with: source ~/.bashrc"

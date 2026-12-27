@@ -1,25 +1,25 @@
 #!/bin/bash
-# Installation des configurations personnelles sur Debian / Ubuntu.
+# Install personal configuration files on Debian / Ubuntu.
 set -euo pipefail
 
 die() {
-    printf 'Erreur : %s\n' "$*" >&2
+    printf 'Error: %s\n' "$*" >&2
     exit 1
 }
 
 usage() {
     cat <<'EOF'
-Usage : bash deploy.sh [--no-packages] [--help]
+Usage: bash deploy.sh [--no-packages] [--help]
 
-Installe les dépendances avec APT et copie les configurations dans le HOME
-de l'utilisateur courant. Les fichiers différents sont sauvegardés avant
-remplacement. Le script peut être relancé sans multiplier les sauvegardes.
+Install dependencies with APT and copy configuration files to the current
+user's HOME. Back up changed files before replacing them.
+Rerunning the script does not create redundant backups.
 
-  --no-packages  Copier seulement les configurations (dépendances déjà présentes).
-  --help        Afficher cette aide.
+  --no-packages  Copy configuration files only (dependencies already installed).
+  --help        Show this help.
 
-Lancer sans sudo : seul APT utilise sudo, ou su si sudo est absent.
-Lancé directement par root, le script configure le compte root.
+Run without sudo: only APT uses sudo, or su when sudo is unavailable.
+When run directly as root, the script configures the root account.
 EOF
 }
 
@@ -28,26 +28,26 @@ for argument in "$@"; do
     case "$argument" in
         --no-packages) install_packages=false ;;
         -h|--help) usage; exit 0 ;;
-        *) die "option inconnue : $argument (voir --help)" ;;
+        *) die "unknown option: $argument (see --help)" ;;
     esac
 done
 
 if (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && ${SUDO_USER} != root ]]; then
-    die 'relancer sans sudo pour configurer votre compte ; le script élève seulement les droits pour APT.'
+    die 'run without sudo to configure your account; the script elevates privileges only for APT.'
 fi
 
-[[ -n ${HOME:-} && $HOME == /* && -d $HOME && -w $HOME ]] || die 'HOME doit être un répertoire absolu accessible en écriture.'
-[[ -r /etc/os-release ]] || die 'impossible de déterminer la distribution.'
+[[ -n ${HOME:-} && $HOME == /* && -d $HOME && -w $HOME ]] || die 'HOME must be an absolute, writable directory.'
+[[ -r /etc/os-release ]] || die 'cannot determine the distribution.'
 # shellcheck source=/etc/os-release
 . /etc/os-release
 case "${ID:-}" in
     debian|ubuntu) ;;
-    *) die 'seules Debian et Ubuntu sont prises en charge.' ;;
+    *) die 'only Debian and Ubuntu are supported.' ;;
 esac
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
-[[ $config_home == /* ]] || die 'XDG_CONFIG_HOME doit être un chemin absolu.'
+[[ $config_home == /* ]] || die 'XDG_CONFIG_HOME must be an absolute path.'
 
 sources=(bashrc vimrc tmux.conf gdbinit minirc.dfl rc_ssh mc/ini mc/panels.ini)
 destinations=(
@@ -55,20 +55,20 @@ destinations=(
     "$HOME/.minirc.dfl" "$HOME/.ssh/rc" "$config_home/mc/ini" "$config_home/mc/panels.ini"
 )
 
-# Vérifier les sources et destinations avant toute installation.
+# Check sources and destinations before installing anything.
 for index in "${!sources[@]}"; do
-    [[ -f $script_dir/${sources[index]} ]] || die "fichier manquant : ${sources[index]}"
-    [[ ! -d ${destinations[index]} ]] || die "un répertoire occupe ${destinations[index]}"
+    [[ -f $script_dir/${sources[index]} ]] || die "missing file: ${sources[index]}"
+    [[ ! -d ${destinations[index]} ]] || die "a directory occupies ${destinations[index]}"
 done
 
 packages=(
     git ca-certificates bash-completion vim vim-pathogen vim-airline vim-syntastic
-    pyflakes3 pycodestyle tmux mc gdb minicom jq less ncurses-bin ncurses-term openssh-client sshfs
+    pyflakes3 pycodestyle tmux mc gdb minicom jq less ncurses-bin ncurses-term openssh-client sshfs openssl
 )
 
 if "$install_packages"; then
-    command -v apt-get >/dev/null || die 'apt-get est introuvable.'
-    printf 'Installation des dépendances sur %s…\n' "${PRETTY_NAME:-$ID}"
+    command -v apt-get >/dev/null || die 'apt-get was not found.'
+    printf 'Installing dependencies on %s…\n' "${PRETTY_NAME:-$ID}"
     if (( EUID == 0 )); then
         apt-get update
         apt-get install -y --no-install-recommends "${packages[@]}"
@@ -76,16 +76,18 @@ if "$install_packages"; then
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends "${packages[@]}"
     elif command -v su >/dev/null; then
-        printf 'sudo est absent : saisir le mot de passe root pour APT.\n'
+        printf 'sudo is unavailable: enter the root password for APT.\n'
         printf -v apt_command 'apt-get update && apt-get install -y --no-install-recommends'
         for package in "${packages[@]}"; do
             printf -v apt_command '%s %q' "$apt_command" "$package"
         done
         su -c "$apt_command"
     else
-        die 'relancer depuis un compte root, ou installer sudo/su pour pouvoir utiliser APT.'
+        die 'run as root or install sudo/su to use APT.'
     fi
 fi
+
+bash "$script_dir/install-ssh-pubkey.sh"
 
 backup_dir=
 staged_file=
@@ -98,9 +100,9 @@ for index in "${!sources[@]}"; do
     [[ ${sources[index]} != rc_ssh ]] || mode=700
 
     if [[ -f $destination && ! -L $destination ]] && cmp -s -- "$source_file" "$destination"; then
-        # Un fichier déjà installé n'a pas besoin d'une nouvelle sauvegarde.
+        # An unchanged file does not need another backup.
         chmod "$mode" -- "$destination"
-        printf 'Déjà installé : %s\n' "$destination"
+        printf 'Already installed: %s\n' "$destination"
         continue
     fi
 
@@ -109,11 +111,11 @@ for index in "${!sources[@]}"; do
             mkdir -p -- "$HOME/.config-backups/chall-tools"
             backup_dir=$(mktemp -d "$HOME/.config-backups/chall-tools/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")
         fi
-        # Les noms des sources permettent aussi de conserver l'arborescence MC.
+        # Source names also preserve the MC directory layout.
         backup_file=$backup_dir/${sources[index]}
         mkdir -p -- "$(dirname -- "$backup_file")"
         cp -a -- "$destination" "$backup_file"
-        printf 'Sauvegarde : %s -> %s\n' "$destination" "$backup_file"
+        printf 'Backup: %s -> %s\n' "$destination" "$backup_file"
     fi
 
     mkdir -p -- "$(dirname -- "$destination")"
@@ -121,13 +123,13 @@ for index in "${!sources[@]}"; do
     install -m "$mode" -- "$source_file" "$staged_file"
     mv -fT -- "$staged_file" "$destination"
     staged_file=
-    printf 'Installé : %s\n' "$destination"
+    printf 'Installed: %s\n' "$destination"
 done
 
 chmod 700 -- "$HOME/.ssh"
-printf '\nInstallation terminée pour %s.\n' "$HOME"
+printf '\nInstallation complete for %s.\n' "$HOME"
 if [[ -n $backup_dir ]]; then
-    printf 'Sauvegardes : %s\n' "$backup_dir"
+    printf 'Backups: %s\n' "$backup_dir"
 fi
-printf 'Ouvrir un nouveau terminal, ou lancer : source ~/.bashrc\n'
-printf 'Minicom utilise /dev/ttyUSB0 ; le compte doit avoir accès au port (groupe dialout).\n'
+printf 'Open a new terminal or run: source ~/.bashrc\n'
+printf 'Minicom uses /dev/ttyUSB0; the account needs port access (dialout group).\n'
